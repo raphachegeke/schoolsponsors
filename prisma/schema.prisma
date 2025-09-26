@@ -1,0 +1,219 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  SCHOOL
+  SPONSOR
+  PARENT
+  ADMIN
+}
+
+enum SponsorshipStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  PENDING
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  UNDER_REVIEW
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password      String
+  name          String
+  role          UserRole
+  phone         String?
+  avatar        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  student       Student?
+  school        School?
+  sponsor       Sponsor?
+  parent        Parent?
+  admin         Admin?
+  sentMessages  Message[] @relation("MessageSender")
+  receivedMessages Message[] @relation("MessageReceiver")
+  sponsorships  Sponsorship[]
+
+  @@map("users")
+}
+
+model Student {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  admissionNumber String   @unique
+  dateOfBirth     DateTime
+  gender          String
+  address         String
+  city            String
+  country         String
+  academicPerformance String // JSON string for grades, subjects, etc.
+  financialNeed   String   // Description of financial needs
+  familyBackground String  // Family situation description
+  personalStatement String // Why they need sponsorship
+  isVerified      Boolean  @default(false)
+  applicationStatus ApplicationStatus @default(PENDING)
+  
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schoolId        String?
+  school          School?  @relation(fields: [schoolId], references: [id])
+  parentId        String?
+  parent          Parent?  @relation(fields: [parentId], references: [id])
+  sponsorships    Sponsorship[]
+  applications    Application[]
+
+  @@map("students")
+}
+
+model School {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  name          String
+  address       String
+  city          String
+  country       String
+  phone         String
+  email         String
+  website       String?
+  description   String?
+  type          String   // Public, Private, etc.
+  accreditation String?
+  established   DateTime?
+  feesStructure String   // JSON string for fee details
+  isVerified    Boolean  @default(false)
+  
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students      Student[]
+  applications  Application[]
+  sponsorships  Sponsorship[]
+
+  @@map("schools")
+}
+
+model Sponsor {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  organizationName    String?
+  organizationType    String?  // Company, Individual, NGO, etc.
+  budget              Float?
+  preferredCriteria   String   // JSON string for matching preferences
+  sponsorshipHistory  String   // JSON string for past sponsorships
+  paymentMethod       String   // PayPal, Bank, M-Pesa, etc.
+  isVerified          Boolean  @default(false)
+  
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sponsorships        Sponsorship[]
+
+  @@map("sponsors")
+}
+
+model Parent {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  occupation  String?
+  income      String?
+  relationship String  // Father, Mother, Guardian, etc.
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students    Student[]
+
+  @@map("parents")
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  role      String   // Super Admin, Moderator, etc.
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admins")
+}
+
+model Sponsorship {
+  id              String            @id @default(cuid())
+  sponsorId       String
+  studentId       String
+  schoolId        String
+  amountPledged   Float
+  amountDisbursed Float             @default(0)
+  startDate       DateTime
+  endDate         DateTime?
+  status          SponsorshipStatus @default(PENDING)
+  terms           String?           // Terms and conditions
+  notes           String?           // Additional notes
+  
+  sponsor         Sponsor           @relation(fields: [sponsorId], references: [id])
+  student         Student           @relation(fields: [studentId], references: [id])
+  school          School            @relation(fields: [schoolId], references: [id])
+  user            User              @relation(fields: [sponsorId], references: [id])
+  transactions    Transaction[]
+  messages        Message[]
+
+  @@map("sponsorships")
+}
+
+model Application {
+  id          String           @id @default(cuid())
+  studentId   String
+  schoolId    String
+  status      ApplicationStatus @default(PENDING)
+  submittedAt DateTime         @default(now())
+  reviewedAt  DateTime?
+  reviewedBy  String?
+  comments    String?
+  
+  student     Student          @relation(fields: [studentId], references: [id])
+  school      School           @relation(fields: [schoolId], references: [id])
+
+  @@map("applications")
+}
+
+model Message {
+  id           String   @id @default(cuid())
+  senderId     String
+  receiverId   String
+  sponsorshipId String?
+  message      String
+  isRead       Boolean  @default(false)
+  timestamp    DateTime @default(now())
+  
+  sender       User     @relation("MessageSender", fields: [senderId], references: [id])
+  receiver     User     @relation("MessageReceiver", fields: [receiverId], references: [id])
+  sponsorship  Sponsorship? @relation(fields: [sponsorshipId], references: [id])
+
+  @@map("messages")
+}
+
+model Transaction {
+  id            String   @id @default(cuid())
+  sponsorshipId String
+  amount        Float
+  paymentMethod String
+  transactionId String   // External payment ID
+  status        String   // Success, Failed, Pending
+  timestamp     DateTime @default(now())
+  description   String?
+  
+  sponsorship   Sponsorship @relation(fields: [sponsorshipId], references: [id])
+
+  @@map("transactions")
+}
